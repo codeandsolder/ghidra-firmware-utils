@@ -116,13 +116,13 @@ error message will be displayed (`No file system provider for...`).
 Import the original router firmware using **File system**. The Cloud provider
 verifies the vendor signature before decrypting with the standard Java crypto
 provider, then exposes partition metadata and payloads. Open the nested
-\`flash.ubi\` filesystem to access the kernel and root filesystem volumes, and
+`flash.ubi` filesystem to access the kernel and root filesystem volumes, and
 open the rootfs as SquashFS using Ghidra's built-in provider.
 
 Validated against Archer BE800 V1 firmware 1.1.4 and 1.3.3. The bundled public
 verification key comes from TP-Link's published [BE800 GPL source archive](https://static.tp-link.com/upload/gpl-code/2023/202305/20230517/GPL_Archer_BE800v1.tar.gz),
-U-Boot nvrammanager \`nm_fwup.c\`; SubjectPublicKeyInfo DER SHA-256:
-\`f439e2f12cecda69c749c1d4b65424cfaee55fffa17d189cac51894a3940937f\`.
+U-Boot nvrammanager `nm_fwup.c`; SubjectPublicKeyInfo DER SHA-256:
+`f439e2f12cecda69c749c1d4b65424cfaee55fffa17d189cac51894a3940937f`.
 The parser follows the published [TP-Link firmware research](https://github.com/robbins/tp-link-decrypt)
 and RFC 8017; the implementation is independent Java code.
 
