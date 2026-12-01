@@ -1,7 +1,7 @@
 Ghidra Firmware Utilities
 =========================
 
-Various modules for [Ghidra][1] to assist with PC firmware reverse engineering.
+Various modules for [Ghidra][1] to assist with PC and embedded firmware reverse engineering.
 This was accepted as a [coreboot project for GSoC 2019][2].
 
 ## Features
@@ -19,6 +19,11 @@ This was accepted as a [coreboot project for GSoC 2019][2].
    included files and handles compression)
  - Implements a FS loader for UEFI firmware volumes and nested firmware
    filesystem (FFS) file/FFS section parsing
+
+ - Opens authenticated TP-Link Cloud SafeLoader RSA-2048 firmware, including
+   linked metadata records and textual SafeLoader partition tables
+ - Reconstructs static and dynamic UBI volumes from complete, ECC-free UBI images
+   without copying their eraseblocks into a second image
 
 ### Terse Executable (TE) loader
  - Implements a binary loader for TE binaries (frequently used in UEFI PI)
@@ -71,7 +76,7 @@ Run the normal Gradle verification lifecycle before committing Java changes:
 ./gradlew --no-daemon -PGHIDRA_INSTALL_DIR=/path/to/ghidra check
 ```
 
-`check` runs the six JUnit 6 regression tests and javac's portable lint
+`check` runs the JUnit 6 regression tests and javac's portable lint
 checks with warnings treated as errors. `buildExtension` depends on `check`.
 
 CI also calls the [shared Java quality module](https://github.com/codeandsolder/ci-workflows/blob/main/.github/workflows/java-quality.yml),
@@ -106,6 +111,26 @@ freeform/raw files (or freeform/raw FFS sections). Such files can be imported
 as firmware volumes by selecting **Open File System** in the right-click menu
 for the specified freeform/raw file. If no nested firmware volume is found, an
 error message will be displayed (`No file system provider for...`).
+
+### TP-Link Cloud and NAND UBI
+Import the original router firmware using **File system**. The Cloud provider
+verifies the vendor signature before decrypting with the standard Java crypto
+provider, then exposes partition metadata and payloads. Open the nested
+\`flash.ubi\` filesystem to access the kernel and root filesystem volumes, and
+open the rootfs as SquashFS using Ghidra's built-in provider.
+
+Validated against Archer BE800 V1 firmware 1.1.4 and 1.3.3. The bundled public
+verification key comes from TP-Link's published [BE800 GPL source archive](https://static.tp-link.com/upload/gpl-code/2023/202305/20230517/GPL_Archer_BE800v1.tar.gz),
+U-Boot nvrammanager \`nm_fwup.c\`; SubjectPublicKeyInfo DER SHA-256:
+\`f439e2f12cecda69c749c1d4b65424cfaee55fffa17d189cac51894a3940937f\`.
+The parser follows the published [TP-Link firmware research](https://github.com/robbins/tp-link-decrypt)
+and RFC 8017; the implementation is independent Java code.
+
+Unknown signing keys, other Cloud variants, and ambiguous or incomplete UBI
+dumps are rejected rather than guessed. The UBI provider checks eraseblock and
+volume-table CRCs, both table copies, and static volume data CRCs. Raw NAND OOB,
+ECC correction, interrupted updates, duplicate or sparse LEB recovery, and
+UBIFS directory parsing are outside this provider's current scope.
 
 ### UEFI helper script
 The helper script is included in the plugin's ghidra_scripts directory, which
