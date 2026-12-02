@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   sync:
-    uses: codeandsolder/ci-workflows/.github/workflows/upstream-tracking.yml@9a5b41e92d85ff62adafb87af52660dcf26abddf # main
+    uses: codeandsolder/ci-workflows/.github/workflows/upstream-tracking.yml@31df841e7e430e9d22934d481d2269455d0d11a7 # main
     with:
       upstream-repository: al3xtjames/ghidra-firmware-utils
       upstream-branch: master
