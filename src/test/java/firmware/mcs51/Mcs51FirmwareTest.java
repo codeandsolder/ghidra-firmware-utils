@@ -145,4 +145,45 @@ class Mcs51FirmwareTest {
         assertThrows(IllegalArgumentException.class, () -> AsmediaBankCalls.discover(image));
     }
 
+    @Test
+    void recognizesReturningIndirectRamTransfers() {
+        final byte[] image = HexFormat.of().parseHex("ecf608edf608eef608eff622e7fc09e7fd22");
+        assertTrue(KeilRuntime.ramTransfers(image).contains(new KeilRuntime.RamTransfer(0, 4, 0, false, 12)));
+        assertTrue(KeilRuntime.ramTransfers(image).contains(new KeilRuntime.RamTransfer(12, 2, 1, true, 6)));
+        assertTrue(KeilRuntime.ramTransfers(HexFormat.of().parseHex("e6f808e6f922")).stream()
+                .noneMatch(entry -> entry.address() == 0));
+        assertTrue(KeilRuntime.ramTransfers(HexFormat.of().parseHex("ecf608ecf622")).stream()
+                .noneMatch(entry -> entry.address() == 0));
+    }
+
+    @Test
+    void provesGenericPointerHelperAndItsTailTarget() {
+        final byte[] image = new byte[128];
+        final HexFormat hex = HexFormat.of();
+        final byte[] generic = hex.parseHex("bb010689828a83f0225002f722bbfe02f32250fd020040");
+        final byte[] extended = hex.parseHex("89828a838b93159353937fbb80005001f075930022");
+        System.arraycopy(generic, 0, image, 0x10, generic.length);
+        System.arraycopy(extended, 0, image, 0x40, extended.length);
+        assertTrue(KeilRuntime.returningHelpers(image).contains(new KeilRuntime.ReturningHelper(0x10, generic.length)));
+        assertTrue(KeilRuntime.returningHelpers(image).contains(new KeilRuntime.ReturningHelper(0x40, extended.length)));
+        image[0x40 + extended.length - 1] = 0;
+        assertTrue(KeilRuntime.returningHelpers(image).stream().noneMatch(entry -> entry.address() == 0x10));
+    }
+
+    @Test
+    void provesGenericPointerLoadAndSimpleMovxReturn() {
+        final byte[] image = new byte[128];
+        final HexFormat hex = HexFormat.of();
+        final byte[] generic = hex.parseHex("bb010689828a83e0225002e722bbfe02e322400789828a83e49322020040");
+        final byte[] extended = hex.parseHex("89828a838b93159353937fbb80005005e075930022e49375930022");
+        final byte[] movx = hex.parseHex("e0fca3e0fda322");
+        System.arraycopy(generic, 0, image, 0x10, generic.length);
+        System.arraycopy(extended, 0, image, 0x40, extended.length);
+        System.arraycopy(movx, 0, image, 0x60, movx.length);
+        assertTrue(KeilRuntime.returningHelpers(image).contains(new KeilRuntime.ReturningHelper(0x10, generic.length)));
+        assertTrue(KeilRuntime.returningHelpers(image).contains(new KeilRuntime.ReturningHelper(0x40, extended.length)));
+        assertTrue(KeilRuntime.returningHelpers(image).contains(new KeilRuntime.ReturningHelper(0x60, movx.length)));
+        image[0x10 + 3] ^= 1;
+        assertTrue(KeilRuntime.returningHelpers(image).stream().noneMatch(entry -> entry.address() == 0x10));
+    }
 }

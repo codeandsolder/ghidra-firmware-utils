@@ -157,6 +157,17 @@ vectors, identify Keil C51 inline DWORD literals and recover inline switch
 tables. The helper signatures and complete table bounds are checked before
 modifying code; conflicting user symbols and outside references are preserved.
 
+Run `Mcs51RepairRuntimeReturns.java --disable-discovery` on an analyzed
+MCS-51 firmware project if automatic no-return inference truncates callers of
+ordinary Keil runtime helpers. The script recognizes complete returning
+MOVX/indirect RAM transfers and generic pointer load/store helpers (including
+verified extended-memory tail targets). It repairs only exact function bodies
+with default/analysis signatures and normal ACALL/LCALL instructions; genuine
+tail jumps and user-defined signatures are preserved. The explicit option
+disables Ghidra's "Non-Returning Functions - Discovered" analyzer for this
+program, preventing false metadata from being recreated. Other analyzers remain
+enabled. Without the option, discovery must already be disabled.
+
 For banked ASM2464 images, run `AsmediaBankedAnalysis.java` with the original
 update container, imported bank number (0 or 1), and a fresh report directory.
 It verifies the imported bytes, resolves the stack-based far-call veneers,
