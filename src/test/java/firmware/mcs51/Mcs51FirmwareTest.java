@@ -125,4 +125,24 @@ class Mcs51FirmwareTest {
         image[0x16] = (byte) 0x93;
         assertTrue(KeilRuntime.transfers(image).stream().noneMatch(entry -> entry.address() == 0x10));
     }
+
+    @Test
+    void resolvesAsmediaVeneersWithExplicitBankIdentity() {
+        final byte[] image = new byte[0x9000];
+        final byte[] table = HexFormat.of().parseHex(
+                "c0087403c0e0c082c08375080a75960022"
+                + "c0087403c0e0c082c08375081b75960122"
+                + "90810061009082006111");
+        System.arraycopy(table, 0, image, 0x300, table.length);
+        assertEquals(List.of(
+                new AsmediaBankCalls.Veneer(0x322, 0x300, 0, 0x8100),
+                new AsmediaBankCalls.Veneer(0x327, 0x311, 1, 0x8200)),
+                AsmediaBankCalls.discover(image));
+        image[0x30c] = 0x0b;
+        assertTrue(AsmediaBankCalls.discover(image).isEmpty());
+        image[0x30c] = 0x0a;
+        image[0x328] = 0x70;
+        assertThrows(IllegalArgumentException.class, () -> AsmediaBankCalls.discover(image));
+    }
+
 }

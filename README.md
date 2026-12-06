@@ -157,6 +157,13 @@ vectors, identify Keil C51 inline DWORD literals and recover inline switch
 tables. The helper signatures and complete table bounds are checked before
 modifying code; conflicting user symbols and outside references are preserved.
 
+For banked ASM2464 images, run `AsmediaBankedAnalysis.java` with the original
+update container, imported bank number (0 or 1), and a fresh report directory.
+It verifies the imported bytes, resolves the stack-based far-call veneers,
+seeds the actual targets in the selected bank, and exports bank-qualified
+veneer and call-site tables. It does not create false cross-bank Ghidra
+references or equate code at the same address in different banks.
+
 Run `Mcs51MmioReport.java` to export decoded immediate DPTR loads, local MOVX
 reads/writes, recognized contiguous register-transfer helpers (both directions),
 validated switch-table candidates, helper addresses, call graph, and decompiled
