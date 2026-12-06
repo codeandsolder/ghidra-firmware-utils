@@ -88,7 +88,8 @@ class Mcs51FirmwareTest {
         System.arraycopy(store, 0, image, 0x80, store.length);
         System.arraycopy(sw, 0, image, 0xa0, sw.length);
         assertEquals(List.of(0x10), KeilRuntime.inlineCopies(image));
-        assertEquals(List.of(0x80), KeilRuntime.stores(image));
+        assertTrue(KeilRuntime.transfers(image).contains(new KeilRuntime.Transfer(0x80, 4, false, 3, false)));
+        assertTrue(KeilRuntime.transfers(image).contains(new KeilRuntime.Transfer(0x83, 3, false, 2, false)));
         assertEquals(List.of(0xa0), KeilSwitchTable.helpers(image));
         image[0x1b] = 0x61;
         assertTrue(KeilRuntime.inlineCopies(image).isEmpty());
@@ -107,5 +108,21 @@ class Mcs51FirmwareTest {
         assertEquals(0x1234, Mcs51Code.pointerAfter(0x1234, hex.parseHex("e582")).orElseThrow());
         assertTrue(Mcs51Code.pointerAfter(0x1234, hex.parseHex("f582")).isEmpty());
         assertTrue(Mcs51Code.pointerAfter(0x1234, hex.parseHex("759301")).isEmpty());
+    }
+
+    @Test
+    void recognizesVariableWidthRegisterLoadsAndStores() {
+        final byte[] image = new byte[128];
+        final HexFormat hex = HexFormat.of();
+        final byte[] load = hex.parseHex("e0fba3e0faa3e0f922");
+        final byte[] store = hex.parseHex("e8f0a3e9f0a322");
+        System.arraycopy(load, 0, image, 0x10, load.length);
+        System.arraycopy(store, 0, image, 0x30, store.length);
+        final List<KeilRuntime.Transfer> transfers = KeilRuntime.transfers(image);
+        assertTrue(transfers.contains(new KeilRuntime.Transfer(0x10, 3, true, 2, false)));
+        assertTrue(transfers.contains(new KeilRuntime.Transfer(0x13, 2, true, 1, false)));
+        assertTrue(transfers.contains(new KeilRuntime.Transfer(0x30, 2, false, 2, false)));
+        image[0x16] = (byte) 0x93;
+        assertTrue(KeilRuntime.transfers(image).stream().noneMatch(entry -> entry.address() == 0x10));
     }
 }
