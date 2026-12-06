@@ -2,6 +2,7 @@ package firmware.quality;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
 import java.util.Objects;
 
 import firmware.cbfs.CBFSConstants;
@@ -10,6 +11,8 @@ import firmware.fmap.FlashMapConstants;
 import ghidra.app.util.bin.BinaryReader;
 import ghidra.app.util.bin.ByteArrayProvider;
 import ghidra.formats.gfilesystem.fileinfo.FileAttribute;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -42,19 +45,14 @@ final class FirmwareQualityRegressionTest {
 		header.putInt(32, 16);
 		header.putInt(36, CBFSConstants.CompressionAlgorithm.LZMA);
 		header.putInt(40, 4);
-		boolean lzma = false;
-		boolean lz4 = false;
 		try (ByteArrayProvider provider = new ByteArrayProvider(bytes)) {
 			CBFSFile file = new CBFSFile(new BinaryReader(provider, false));
-			for (FileAttribute<?> attribute : file.getFileAttributes().getAttributes()) {
-				if ("Compression Type".equals(attribute.getAttributeDisplayName())) {
-					lzma |= "LZMA".equals(attribute.getAttributeValue());
-					lz4 |= "LZ4".equals(attribute.getAttributeValue());
-				}
-			}
+			List<?> compressionLabels = file.getFileAttributes().getAttributes().stream()
+					.filter(attribute -> "Compression Type".equals(attribute.getAttributeDisplayName()))
+					.map(FileAttribute::getAttributeValue)
+					.toList();
+			assertEquals(List.of("LZMA"), compressionLabels, "exact CBFS compression label");
 		}
-		require(lzma, "CBFS LZMA compression label");
-		require(!lz4, "CBFS LZMA must not fall through to LZ4");
 	}
 
 	private static void require(boolean success, String reason) {
