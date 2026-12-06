@@ -133,3 +133,16 @@ tasks.withType(JavaCompile).configureEach {
 		'-Werror'
 	])
 }
+
+// Ghidra scripts are distributed as source, but still must type-check against
+// the same Ghidra API and extension classes as the packaged plugin.
+tasks.register('compileGhidraScripts', JavaCompile) {
+	dependsOn tasks.named('classes')
+	source = fileTree('ghidra_scripts') { include '**/*.java' }
+	classpath = sourceSets.main.compileClasspath + sourceSets.main.output
+	destinationDirectory = layout.buildDirectory.dir('classes/ghidraScripts')
+}
+
+tasks.named('check') {
+	dependsOn tasks.named('compileGhidraScripts')
+}

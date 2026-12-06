@@ -120,6 +120,30 @@ PRF file in **File -> Parse C Source**. Build the updated data type library
 by selecting **Parse to File...**. Overwrite the original data type libraries
 in `data` and rebuild the plugin.
 
+### MCS-51 firmware analysis
+Import raw 8051 CODE at address zero using the MCS-51 processor. For ASM2464
+update images, run `SplitAsmediaFirmware.java` to validate the length, additive
+checksum and CRC32 and extract the two CPU-addressed bank views. Import each
+separately. The common lower 32 KiB is duplicated; dynamic code-bank switching
+is not modeled by the split views.
+
+Run `Mcs51FirmwareAnalysis.java` after auto-analysis to seed unconditional-jump interrupt
+vectors, identify Keil C51 inline DWORD literals and recover inline switch
+tables. The helper signatures and complete table bounds are checked before
+modifying code; conflicting user symbols and outside references are preserved.
+
+Run `Mcs51MmioReport.java` to export decoded immediate DPTR loads, local MOVX
+reads/writes, recognized Keil four-byte helper stores, validated switch-table
+candidates, helper addresses, and decompiled candidate functions. Use a fresh
+report directory to avoid mixing analysis runs. Headless usage accepts the report directory and optionally a text
+file of `NAME EXTMEM:address` register labels (use `-` for no labels).
+A third argument, `--bank0-xrefs`, adds read/write references to EXTMEM
+only when the analyst knows that bank zero is active. The report includes
+the DPTR-load origin for each access and traces deterministic direct-register
+updates. It is static and reports 16-bit DPTR values, not verified physical
+addresses or dynamic XDATA bank selection. It does not interpret register
+semantics.
+
 ### Related projects
 These are some interesting projects related to UEFI reversing:
  - [efiXplorer][4] - IDA plugin for UEFI firmware analysis and reverse
