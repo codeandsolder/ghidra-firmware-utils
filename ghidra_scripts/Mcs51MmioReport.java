@@ -57,19 +57,22 @@ public class Mcs51MmioReport extends GhidraScript {
         }
         final byte[] image = new byte[(int) block.getSize()];
         currentProgram.getMemory().getBytes(code.getAddress(0), image);
-        exportCompilerTables(output, code, image);
-        final Set<Integer> helpers = new TreeSet<>(KeilRuntime.stores(image));
-        helpers.addAll(KeilRuntime.inlineCopies(image));
+        final Map<Integer, KeilRuntime.Transfer> helpers = new TreeMap<>();
+        for (final KeilRuntime.Transfer transfer : KeilRuntime.transfers(image)) {
+            helpers.put(transfer.address(), transfer);
+        }
+        exportCompilerTables(output, code, image, helpers);
         final List<Access> accesses = collect(output, helpers);
-        summarize(output, accesses);
-        if (args.length > 2 && "--bank0-xrefs".equals(args[2])) {
+        summarize(output, accesses, List.of(args).contains("--all-functions"));
+        exportCallGraph(output);
+        if (List.of(args).contains("--bank0-xrefs")) {
             addXdataReferences(accesses);
         }
         println("Recorded " + accesses.size() + " static MOVX/helper accesses");
     }
 
-    private void exportCompilerTables(final Path output, final AddressSpace code, final byte[] image)
-            throws IOException {
+    private void exportCompilerTables(final Path output, final AddressSpace code, final byte[] image,
+            final Map<Integer, KeilRuntime.Transfer> helpers) throws IOException {
         final var listing = currentProgram.getListing();
         try (BufferedWriter rows = Files.newBufferedWriter(output.resolve("switches.tsv"))) {
             rows.write("helper\tcall\tcase\ttarget\tstatus\n");
@@ -89,15 +92,16 @@ public class Mcs51MmioReport extends GhidraScript {
             }
         }
         try (BufferedWriter rows = Files.newBufferedWriter(output.resolve("helpers.tsv"))) {
-            rows.write("pc\trole\n");
-            for (final int helper : KeilRuntime.stores(image)) {
-                writeRow(rows, hex(helper), "store_dword");
-            }
-            for (final int helper : KeilRuntime.inlineCopies(image)) {
-                writeRow(rows, hex(helper), "inline_dword");
+            rows.write("pc\trole\twidth\tdptr_advance\tknown_function\n");
+            for (final KeilRuntime.Transfer transfer : helpers.values()) {
+                final String role = transfer.inlineLiteral() ? "inline_dword" : transfer.read() ? "read" : "write";
+                writeRow(rows, hex(transfer.address()), role, Integer.toString(transfer.width()),
+                        Integer.toString(transfer.advance()),
+                        Boolean.toString(getFunctionAt(code.getAddress(transfer.address())) != null));
             }
             for (final int helper : KeilSwitchTable.helpers(image)) {
-                writeRow(rows, hex(helper), "switch_u8");
+                writeRow(rows, hex(helper), "switch_u8", "-", "-",
+                        Boolean.toString(getFunctionAt(code.getAddress(helper)) != null));
             }
         }
     }
@@ -117,7 +121,7 @@ public class Mcs51MmioReport extends GhidraScript {
         }
     }
 
-    private List<Access> collect(final Path output, final Set<Integer> helpers) throws Exception {
+    private List<Access> collect(final Path output, final Map<Integer, KeilRuntime.Transfer> helpers) throws Exception {
         final List<Access> accesses = new ArrayList<>();
         try (BufferedWriter loads = Files.newBufferedWriter(output.resolve("dptr.tsv"))) {
             loads.write("pc\tfunction\tdptr\taccess_count\n");
@@ -139,7 +143,7 @@ public class Mcs51MmioReport extends GhidraScript {
     }
 
     private void trace(final Instruction load, final int pointer, final String function,
-            final Set<Integer> helpers, final List<Access> accesses) throws Exception {
+            final Map<Integer, KeilRuntime.Transfer> helpers, final List<Access> accesses) throws Exception {
         int dptr = pointer;
         Address next = load.getFallThrough();
         while (next != null) {
@@ -156,11 +160,20 @@ public class Mcs51MmioReport extends GhidraScript {
             if (opcode == MOVX_READ || opcode == MOVX_WRITE) {
                 accesses.add(new Access(load.getAddress(), next, function, dptr,
                         opcode == MOVX_READ ? "R" : "W", "MOVX"));
-            } else if (isStoreHelper(instruction, helpers)) {
-                for (int offset = 0; offset < 4; offset++) {
-                    accesses.add(new Access(load.getAddress(), next, function, (dptr + offset) & 0xffff, "W", "KeilDWORD"));
+            } else {
+                final KeilRuntime.Transfer helper = transferHelper(instruction, helpers);
+                if (helper != null) {
+                    for (int offset = 0; offset < helper.width(); offset++) {
+                        accesses.add(new Access(load.getAddress(), next, function, (dptr + offset) & 0xffff,
+                                helper.read() ? "R" : "W", helper.inlineLiteral() ? "KeilInline" : "KeilMOVX"));
+                    }
+                    if (helper.advance() < 0 || !instruction.getFlowType().isCall()) {
+                        break;
+                    }
+                    dptr = (dptr + helper.advance()) & 0xffff;
+                    next = instruction.getFallThrough();
+                    continue;
                 }
-                break;
             }
             final var updated = Mcs51Code.pointerAfter(dptr, bytes);
             if (updated.isEmpty()) {
@@ -175,12 +188,13 @@ public class Mcs51MmioReport extends GhidraScript {
         }
     }
 
-    private static boolean isStoreHelper(final Instruction instruction, final Set<Integer> helpers) {
+    private static KeilRuntime.Transfer transferHelper(final Instruction instruction,
+            final Map<Integer, KeilRuntime.Transfer> helpers) {
         if (!instruction.getFlowType().isCall() && !instruction.getFlowType().isJump()) {
-            return false;
+            return null;
         }
         final Address[] targets = instruction.getFlows();
-        return targets.length == 1 && helpers.contains((int) targets[0].getOffset());
+        return targets.length == 1 ? helpers.get((int) targets[0].getOffset()) : null;
     }
 
     private void addXdataReferences(final List<Access> accesses) throws Exception {
@@ -190,13 +204,14 @@ public class Mcs51MmioReport extends GhidraScript {
             monitor.checkCancelled();
             final Address destination = xdata.getAddress(access.dptr());
             final boolean read = "R".equals(access.operation());
-            final int operand = "KeilDWORD".equals(access.evidence()) ? Reference.MNEMONIC : (read ? 1 : 0);
+            final int operand = "MOVX".equals(access.evidence()) ? (read ? 1 : 0) : Reference.MNEMONIC;
             references.addMemoryReference(access.instruction(), destination,
                     read ? RefType.READ : RefType.WRITE, SourceType.ANALYSIS, operand);
         }
     }
 
-    private void summarize(final Path output, final List<Access> accesses) throws Exception {
+    private void summarize(final Path output, final List<Access> accesses, final boolean allFunctions)
+            throws Exception {
         final Map<Integer, Set<String>> owners = new TreeMap<>();
         final Map<String, Integer> scores = new TreeMap<>();
         try (BufferedWriter rows = Files.newBufferedWriter(output.resolve("access.tsv"))) {
@@ -217,7 +232,26 @@ public class Mcs51MmioReport extends GhidraScript {
                         String.join(",", entry.getValue()));
             }
         }
+        if (allFunctions) {
+            for (final Function function : currentProgram.getFunctionManager().getFunctions(true)) {
+                scores.putIfAbsent(function.getEntryPoint().toString(), 0);
+            }
+        }
         exportFunctions(output, scores);
+    }
+
+    private void exportCallGraph(final Path output) throws Exception {
+        try (BufferedWriter rows = Files.newBufferedWriter(output.resolve("callgraph.tsv"))) {
+            rows.write("caller\tcallee\n");
+            for (final Function caller : currentProgram.getFunctionManager().getFunctions(true)) {
+                monitor.checkCancelled();
+                final List<Function> callees = new ArrayList<>(caller.getCalledFunctions(monitor));
+                callees.sort(Comparator.comparing(Function::getEntryPoint));
+                for (final Function callee : callees) {
+                    writeRow(rows, caller.getEntryPoint().toString(), callee.getEntryPoint().toString());
+                }
+            }
+        }
     }
 
     private void exportFunctions(final Path output, final Map<String, Integer> scores) throws Exception {

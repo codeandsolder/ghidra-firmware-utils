@@ -133,11 +133,13 @@ tables. The helper signatures and complete table bounds are checked before
 modifying code; conflicting user symbols and outside references are preserved.
 
 Run `Mcs51MmioReport.java` to export decoded immediate DPTR loads, local MOVX
-reads/writes, recognized Keil four-byte helper stores, validated switch-table
-candidates, helper addresses, and decompiled candidate functions. Use a fresh
+reads/writes, recognized contiguous register-transfer helpers (both directions),
+validated switch-table candidates, helper addresses, call graph, and decompiled
+candidate functions. Use `--all-functions` after the label-file argument to
+include all discovered functions. Use a fresh
 report directory to avoid mixing analysis runs. Headless usage accepts the report directory and optionally a text
 file of `NAME EXTMEM:address` register labels (use `-` for no labels).
-A third argument, `--bank0-xrefs`, adds read/write references to EXTMEM
+The optional `--bank0-xrefs` argument adds read/write references to EXTMEM
 only when the analyst knows that bank zero is active. The report includes
 the DPTR-load origin for each access and traces deterministic direct-register
 updates. It is static and reports 16-bit DPTR values, not verified physical
