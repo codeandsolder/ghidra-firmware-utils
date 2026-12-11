@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   java-quality:
-    uses: codeandsolder/ci-workflows/.github/workflows/source-quality.yml@814b6d6788fa8aa979c413787d3c178ddd34c64f # main
+    uses: codeandsolder/ci-workflows/.github/workflows/source-quality.yml@734bf740ba0d5c08302e4005322c0c762bda7015 # ci-release
 
   build-natives:
     strategy:
